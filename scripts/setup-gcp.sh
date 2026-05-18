@@ -118,6 +118,13 @@ gcloud iam service-accounts add-iam-policy-binding "$DEFAULT_COMPUTE_SA" \
     --role="roles/iam.serviceAccountUser" \
     --quiet >/dev/null
 
+# Grant run.invoker to default Compute Engine SA to enable seamless backend NEG / Load Balancer invocation
+echo -e "${BLUE}Binding run.invoker on default Compute Engine SA ($DEFAULT_COMPUTE_SA) at project level...${CLEAR}"
+gcloud projects add-iam-policy-binding "$GCP_PROJECT_ID" \
+    --member="serviceAccount:$DEFAULT_COMPUTE_SA" \
+    --role="roles/run.invoker" \
+    --quiet >/dev/null
+
 echo -e "${GREEN}✓ Service Account roles bound successfully!${CLEAR}"
 
 # 6. Workload Identity Pool
@@ -167,18 +174,22 @@ echo -e "\n${GREEN}=============================================================
 echo -e "${GREEN}   GCP RESOURCES SECURELY PROVISIONED!                        ${CLEAR}"
 echo -e "${GREEN}==============================================================${CLEAR}"
 echo -e "\nCopy and configure these settings in your GitHub Repository under:"
-echo -e "${YELLOW}Settings -> Environments -> Create New Environment (development, staging, production)${CLEAR}"
-echo -e "For EACH environment, create the following variables:\n"
+echo -e "${YELLOW}Settings -> Environments -> Choose/Create Environment (development, staging, production)${CLEAR}"
 
-echo -e "--------------------------------------------------------------"
+echo -e "\n${YELLOW}[1] Create these as ENVIRONMENT SECRETS (Sensitive - masked in logs):${CLEAR}"
+echo -e "----------------------------------------------------------------------"
+echo -e "${BLUE}GCP_WORKLOAD_IDENTITY_PROVIDER:${CLEAR}  $WIF_PROVIDER_URL"
+echo -e "${BLUE}GCP_SERVICE_ACCOUNT:${CLEAR}             $DEPLOYER_SA_EMAIL"
 echo -e "${BLUE}GCP_PROJECT_ID:${CLEAR}                  $GCP_PROJECT_ID"
+echo -e "----------------------------------------------------------------------"
+
+echo -e "\n${YELLOW}[2] Create these as ENVIRONMENT VARIABLES (Non-sensitive - visible in logs):${CLEAR}"
+echo -e "----------------------------------------------------------------------"
 echo -e "${BLUE}GCP_REGION:${CLEAR}                      $GCP_REGION"
 echo -e "${BLUE}GCP_ARTIFACT_REPO:${CLEAR}               nextjs-app"
-echo -e "${BLUE}GCP_SERVICE_ACCOUNT:${CLEAR}             $DEPLOYER_SA_EMAIL"
-echo -e "${BLUE}GCP_WORKLOAD_IDENTITY_PROVIDER:${CLEAR}  $WIF_PROVIDER_URL"
-echo -e "--------------------------------------------------------------"
+echo -e "----------------------------------------------------------------------"
 
-echo -e "\nFor ${GREEN}GCP_SERVICE_NAME${CLEAR}, use different service names for each environment:"
+echo -e "\nFor ${GREEN}GCP_SERVICE_NAME${CLEAR} (create as an environment variable per environment):"
 echo -e "- ${YELLOW}development${CLEAR} environment:  ${BLUE}nextjs-dev${CLEAR}"
 echo -e "- ${YELLOW}staging${CLEAR} environment:      ${BLUE}nextjs-stage${CLEAR}"
 echo -e "- ${YELLOW}production${CLEAR} environment:   ${BLUE}nextjs-prod${CLEAR}"
