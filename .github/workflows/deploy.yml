@@ -1,0 +1,75 @@
+name: Next.js Multi-Environment Deploy to GCP
+
+on:
+  push:
+    branches:
+      - main       # Production Environment
+      - stage      # Staging Environment
+      - develop    # Development Environment
+
+# Permissions required to authenticate with GCP OIDC (Workload Identity Federation)
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Build & Deploy Next.js
+    runs-on: ubuntu-latest
+    
+    # Dynamically bind the environment based on the branch being pushed
+    environment:
+      name: ${{ github.ref_name == 'main' && 'production' || github.ref_name == 'stage' && 'staging' || 'development' }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate with Google Cloud (OIDC)
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          token_format: access_token
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Google Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Authenticate Docker to Artifact Registry
+        run: |
+          gcloud auth configure-docker ${{ vars.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - name: Build & Tag Docker Container
+        run: |
+          docker build \
+            --build-arg NEXT_PUBLIC_APP_ENV=${{ github.ref_name == 'main' && 'production' || github.ref_name == 'stage' && 'staging' || 'development' }} \
+            --build-arg NEXT_PUBLIC_COMMIT_SHA=${{ github.sha }} \
+            --build-arg NEXT_PUBLIC_BRANCH_NAME=${{ github.ref_name }} \
+            -t ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/nextjs-app:${{ github.sha }} \
+            -t ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/nextjs-app:${{ github.ref_name }} \
+            .
+
+      - name: Push Container to Artifact Registry
+        run: |
+          docker push ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/nextjs-app:${{ github.sha }}
+          docker push ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/nextjs-app:${{ github.ref_name }}
+
+      - name: Deploy Revision to Google Cloud Run
+        uses: google-github-actions/deploy-cloudrun@v2
+        with:
+          service: ${{ vars.GCP_SERVICE_NAME }}
+          region: ${{ vars.GCP_REGION }}
+          image: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.GCP_ARTIFACT_REPO }}/nextjs-app:${{ github.sha }}
+          # Enterprise Scaling Best Practices:
+          # - allow-unauthenticated makes the service public
+          # - min-instances=0 saves costs by scaling to zero when idle
+          # - max-instances=5 protects against surprise billing
+          flags: |
+            --allow-unauthenticated
+            --min-instances=0
+            --max-instances=5
+          env_vars: |
+            NEXT_PUBLIC_APP_ENV=${{ github.ref_name == 'main' && 'production' || github.ref_name == 'stage' && 'staging' || 'development' }}
+            NEXT_PUBLIC_COMMIT_SHA=${{ github.sha }}
+            NEXT_PUBLIC_BRANCH_NAME=${{ github.ref_name }}

@@ -1,0 +1,34 @@
+# Dependency directories
+node_modules/
+
+# Build outputs
+.next/
+out/
+build/
+
+# IDE and environment files
+.env*.local
+.env
+.idea/
+.vscode/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Git files
+.git/
+.gitignore
+
+# Repository documentations and scripts
+README.md
+AGENTS.md
+CLAUDE.md
+scripts/
+.github/
+nextjs-devops-gcp/
+
+# Docker build configs
+Dockerfile
+.dockerignore
